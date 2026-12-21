@@ -21,29 +21,32 @@ import net.minecraftforge.common.MinecraftForge;
  * 滚轮推拉远近，进出都带平滑过渡；人物走动时朝向自动跟着镜头，所以 W/A/S/D
  * 永远对应屏幕上的前/左/后/右。</p>
  *
- * <p>模组不写世界、不安实体、不发网络包，退出后世界与原版完全一致。</p>
+ * <p>相机不加入世界，玩家仍能正常移动并由原版同步位置与朝向。</p>
  *
  * @author YunoSeng
  */
 @Mod(modid = SkyDeckMod.MODID, name = SkyDeckMod.NAME, version = SkyDeckMod.VERSION,
         acceptedMinecraftVersions = "[1.7.10]",
+        acceptableRemoteVersions = "*",
         guiFactory = "com.yunoseng.skydeck.client.gui.SkyDeckGuiFactory")
 public class SkyDeckMod {
 
     public static final String MODID = "skydeck";
     public static final String NAME = "云台 SkyDeck";
-    public static final String VERSION = "1.1.0";
+    public static final String VERSION = "@VERSION@";
 
     @EventHandler
     public void preInit(FMLPreInitializationEvent event) {
+        if (!event.getSide().isClient()) {
+            return;
+        }
         File configFile = new File(event.getModConfigurationDirectory(), MODID + ".cfg");
         SkyDeckConfig.init(configFile);
     }
 
     @EventHandler
     public void init(FMLInitializationEvent event) {
-        // 纯客户端模组：服务端只加载配置，不碰任何客户端类
-        if (FMLCommonHandler.instance().getEffectiveSide() != Side.CLIENT) {
+        if (!event.getSide().isClient()) {
             return;
         }
         registerClient();
@@ -55,9 +58,7 @@ public class SkyDeckMod {
         ClientRegistry.registerKeyBinding(KeyBindings.cycleMode);
         ClientRegistry.registerKeyBinding(KeyBindings.recenter);
 
-        // 把 cfg 里存的键位恢复回来（1.7.10 原版不会保存模组键位）
-        KeyBindings.applyFromConfig();
-
+        // FML 在 init 之后还会加载 options.txt。由首个客户端 tick 恢复 cfg。
         InputHandler handler = new InputHandler();
         FMLCommonHandler.instance().bus().register(handler);      // 输入 / 渲染帧 / Tick
         MinecraftForge.EVENT_BUS.register(handler);              // 鼠标 / 手部渲染 / HUD

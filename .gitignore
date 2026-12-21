@@ -2,6 +2,9 @@
 /build-offline/
 /.gradle/
 /eclipse/
+/logs/
+/run/
+/crash-reports/
 /*.log
 /.idea/
 *.iml

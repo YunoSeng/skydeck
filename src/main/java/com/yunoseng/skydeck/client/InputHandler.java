@@ -9,9 +9,12 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.settings.GameSettings;
+import net.minecraft.client.settings.KeyBinding;
 import net.minecraftforge.client.event.MouseEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderHandEvent;
+import org.lwjgl.input.Mouse;
 
 /**
  * 所有 Forge 事件入口，逻辑都在 {@link OverviewCamera} 里。
@@ -21,17 +24,27 @@ public class InputHandler {
 
     private final Minecraft mc = Minecraft.getMinecraft();
 
-    // ---------------- 键盘 ----------------
+    private boolean keysRestored;
 
     @SubscribeEvent
     public void onKeyInput(InputEvent.KeyInputEvent event) {
-        // 先把三个键的按下状态都取走（isPressed 会清标志），
-        // 否则在界面里按下的键会残留到下次打开背包后才触发。
+        handleBindings();
+    }
+
+    @SubscribeEvent
+    public void onMouseInput(InputEvent.MouseInputEvent event) {
+        if (Mouse.getEventButtonState() && KeyBindings.isCameraButton(Mouse.getEventButton())) {
+            handleBindings();
+        }
+    }
+
+    private void handleBindings() {
+        // 先消费按键，避免在界面中按下的快捷键延迟到关界面后触发。
         boolean toggle = KeyBindings.toggle.isPressed();
         boolean cycle = KeyBindings.cycleMode.isPressed();
         boolean recenter = KeyBindings.recenter.isPressed();
 
-        if (mc.thePlayer == null || mc.currentScreen != null) {
+        if (mc.thePlayer == null || mc.currentScreen != null || !mc.inGameHasFocus) {
             return;
         }
         if (toggle) {
@@ -43,34 +56,46 @@ public class InputHandler {
         if (recenter) {
             OverviewCamera.INSTANCE.recenter();
         }
+        // 输入事件位于原版设置按键状态之后、执行攻击/使用之前。
+        if (OverviewCamera.INSTANCE.isActive()) {
+            suppressActions(mc.gameSettings);
+        }
     }
 
-    // ---------------- 鼠标 ----------------
+    private static void suppressActions(GameSettings settings) {
+        release(settings.keyBindAttack);
+        release(settings.keyBindUseItem);
+        release(settings.keyBindPickBlock);
+    }
 
-    /**
-     * 云台状态下吃掉所有鼠标按键与滚轮：
-     * 一来避免在俯瞰画面里误挖方块 / 误点实体，二来防止滚轮把快捷栏切走。
-     */
+    static void release(KeyBinding binding) {
+        if (binding.getIsKeyPressed()) {
+            KeyBinding.setKeyBindState(binding.getKeyCode(), false);
+        }
+        // 同时清掉进入云台前已排队的点击，长按状态和按下次数彼此独立。
+        while (binding.isPressed()) {
+            // drain
+        }
+    }
+
+    /** 滚轮不切换物品。放行松键、模组改绑键和无关侧键。 */
     @SubscribeEvent
     public void onMouse(MouseEvent event) {
-        // 左键的按下/抬起要始终同步，否则退出界面后会残留“一直在拖动”
-        if (event.button == 0) {
-            OverviewCamera.INSTANCE.setDragHeld(mc.currentScreen == null && event.buttonstate);
-        }
-        if (event.dx != 0 || event.dy != 0) {
-            OverviewCamera.INSTANCE.markMouseMoved();
-        }
-        if (mc.currentScreen != null) {
+        if ((event.dwheel == 0 && !event.buttonstate) || mc.currentScreen != null
+                || !mc.inGameHasFocus || !OverviewCamera.INSTANCE.isActive()) {
             return;
-        }
-        if (!OverviewCamera.INSTANCE.isActive()) {
-            return;
-        }
-        if (event.button >= 0 || event.dwheel != 0) {
-            event.setCanceled(true);
         }
         if (event.dwheel != 0) {
             OverviewCamera.INSTANCE.onScroll(event.dwheel);
+            event.setCanceled(true);
+        } else if (event.button >= 0 && !KeyBindings.isCameraButton(event.button)) {
+            int code = event.button - 100;
+            GameSettings settings = mc.gameSettings;
+            if (event.button == 0 || code == settings.keyBindAttack.getKeyCode()
+                    || code == settings.keyBindUseItem.getKeyCode()
+                    || code == settings.keyBindPickBlock.getKeyCode()) {
+                event.setCanceled(true);
+            }
         }
     }
 
@@ -81,23 +106,26 @@ public class InputHandler {
         if (event.phase == TickEvent.Phase.START) {
             OverviewCamera.INSTANCE.onFrameStart(event.renderTickTime);
         } else {
-            OverviewCamera.INSTANCE.onFrameEnd(event.renderTickTime);
+            OverviewCamera.INSTANCE.onFrameEnd();
         }
     }
 
     @SubscribeEvent
     public void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) {
-            return;
-        }
-        // 游戏内改键后立刻把新键码落到 cfg（1.7.10 原版只保存它自己的键位）
-        SkyDeckConfig.persistKeyCodes(
-                KeyBindings.toggle.getKeyCode(),
-                KeyBindings.cycleMode.getKeyCode(),
-                KeyBindings.recenter.getKeyCode());
-
-        if (mc.thePlayer == null || mc.theWorld == null) {
-            OverviewCamera.INSTANCE.hardReset();
+        if (event.phase == TickEvent.Phase.START) {
+            if (!keysRestored) {
+                KeyBindings.applyFromConfig();
+                keysRestored = true;
+            }
+            OverviewCamera.INSTANCE.beginTick();
+            if (OverviewCamera.INSTANCE.isActive() && mc.currentScreen == null) {
+                suppressActions(mc.gameSettings);
+            }
+        } else if (keysRestored) {
+            SkyDeckConfig.persistKeyCodes(
+                    KeyBindings.toggle.getKeyCode(),
+                    KeyBindings.cycleMode.getKeyCode(),
+                    KeyBindings.recenter.getKeyCode());
         }
     }
 
@@ -105,6 +133,15 @@ public class InputHandler {
     @SubscribeEvent
     public void onRenderHand(RenderHandEvent event) {
         if (SkyDeckConfig.hideHand && OverviewCamera.INSTANCE.isActive()) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** 云台禁止交互，屏幕中心的准星会遮住正在跟随的玩家。 */
+    @SubscribeEvent
+    public void onCrosshair(RenderGameOverlayEvent.Pre event) {
+        if (event.type == RenderGameOverlayEvent.ElementType.CROSSHAIRS
+                && OverviewCamera.INSTANCE.isActive()) {
             event.setCanceled(true);
         }
     }

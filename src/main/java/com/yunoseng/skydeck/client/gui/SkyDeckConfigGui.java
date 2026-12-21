@@ -5,6 +5,7 @@ import java.util.List;
 
 import com.yunoseng.skydeck.KeyBindings;
 import com.yunoseng.skydeck.SkyDeckConfig;
+import com.yunoseng.skydeck.SkyDeckMod;
 
 import cpw.mods.fml.client.config.GuiConfig;
 import cpw.mods.fml.client.config.IConfigElement;
@@ -21,7 +22,7 @@ import net.minecraftforge.common.config.Configuration;
 public class SkyDeckConfigGui extends GuiConfig {
 
     public SkyDeckConfigGui(GuiScreen parentScreen) {
-        super(parentScreen, buildElements(), "skydeck", false, false, "云台 设置");
+        super(parentScreen, buildElements(), SkyDeckMod.MODID, false, false, "云台 设置");
     }
 
     @SuppressWarnings({ "rawtypes", "unchecked" })

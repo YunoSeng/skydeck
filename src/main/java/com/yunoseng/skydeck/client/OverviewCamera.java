@@ -13,6 +13,8 @@ import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
+import org.lwjgl.input.Mouse;
+import org.lwjgl.opengl.Display;
 
 /**
  * 云台视角的全部状态机与几何计算。
@@ -46,6 +48,12 @@ public class OverviewCamera {
     }
 
     private final Minecraft mc = Minecraft.getMinecraft();
+    private final CameraClip clip = new CameraClip() {
+        @Override
+        MovingObjectPosition trace(Vec3 start, Vec3 end) {
+            return mc.theWorld.rayTraceBlocks(start, end);
+        }
+    };
 
     // ---- 相机实体与状态保存 ----
     private CameraEntity camera;
@@ -73,10 +81,10 @@ public class OverviewCamera {
     private double panZ = 0.0D;
     private float entryYaw = 0.0F;
     private float effectiveDistance = 0.0F;
-    /** 左键是否按住（由 InputHandler 从 MouseEvent 喂进来，避免依赖 LWJGL 轮询） */
-    private boolean dragHeld = false;
-    /** 本帧是否真的收到了鼠标位移事件（防止窗口失焦时用陈旧增量反复平移） */
-    private boolean mouseMoved = false;
+    private ViewMode hudMode;
+    private int hudDistance;
+    private String hudPosition, hudKeys, hudLanguage;
+    private int hudToggle, hudCycle, hudRecenter;
 
     private OverviewCamera() {
     }
@@ -127,17 +135,7 @@ public class OverviewCamera {
         panZ = 0.0D;
         targetDistance = SkyDeckConfig.defaultDistance;
         targetPitch = modePitch(mode);
-        targetYaw = entryYaw;
-    }
-
-    /** 左键按下 / 抬起（由 InputHandler 在 MouseEvent 里同步） */
-    public void setDragHeld(boolean held) {
-        this.dragHeld = held;
-    }
-
-    /** 收到鼠标位移事件时打个标记，帧末消费掉 */
-    public void markMouseMoved() {
-        this.mouseMoved = true;
+        targetYaw = wrapDeg(entryYaw + mode.azimuthOffset);
     }
 
     /** 滚轮推拉视距：dWheel > 0 表示向前滚（拉近） */
@@ -150,24 +148,22 @@ public class OverviewCamera {
                 SkyDeckConfig.minDistance, SkyDeckConfig.maxDistance);
     }
 
-    /** 世界卸载 / 玩家消失时的兜底还原 */
-    public void hardReset() {
-        if (installed && mc.renderViewEntity == camera) {
-            EntityLivingBase back = (savedRenderView != null && savedRenderView != camera)
-                    ? savedRenderView : mc.thePlayer;
-            mc.renderViewEntity = back;
+    /** 方块、区块及世界状态均可在 tick 间变化。 */
+    public void beginTick() {
+        clip.invalidate();
+        if (isActive()) {
+            checkContext();
         }
-        if (installed) {
-            mc.gameSettings.thirdPersonView = savedThirdPersonView;
+    }
+
+    private boolean checkContext() {
+        if (mc.theWorld == null || mc.thePlayer == null || savedWorld != mc.theWorld
+                || savedPlayer != mc.thePlayer || !mc.thePlayer.isEntityAlive()
+                || (installed && mc.renderViewEntity != camera)) {
+            uninstall();
+            return false;
         }
-        installed = false;
-        camera = null;
-        savedRenderView = null;
-        savedWorld = null;
-        savedPlayer = null;
-        progress = 0.0F;
-        lastFrameNanos = 0L;
-        on = false;
+        return true;
     }
 
     // ==================================================================
@@ -175,7 +171,7 @@ public class OverviewCamera {
     // ==================================================================
 
     private void requestEnter() {
-        if (on || mc.thePlayer == null || mc.theWorld == null) {
+        if (on || mc.thePlayer == null || mc.theWorld == null || !mc.thePlayer.isEntityAlive()) {
             return;
         }
         on = true;
@@ -184,19 +180,19 @@ public class OverviewCamera {
             savedPlayerPitch = player.rotationPitch;
             savedWorld = mc.theWorld;
             savedPlayer = player;
-            camYaw = targetYaw = player.rotationYaw;
-            entryYaw = player.rotationYaw;
+            camYaw = targetYaw = wrapDeg(player.rotationYaw);
+            entryYaw = wrapDeg(camYaw - mode.azimuthOffset);
             camPitch = targetPitch = modePitch(mode);
             distance = targetDistance = SkyDeckConfig.clamp(SkyDeckConfig.defaultDistance,
                     SkyDeckConfig.minDistance, SkyDeckConfig.maxDistance);
             panX = 0.0D;
             panZ = 0.0D;
-            dragHeld = false;
-            mouseMoved = false;
+            clip.invalidate();
             lastFrameNanos = 0L;
         }
-        announce("§b[云台] §r开启 · " + mode.displayName
-                + "　（左键拖动平移，滚轮推拉，V 换机位，H 退出）");
+        if (SkyDeckConfig.announceInChat) {
+            announce("§b[云台] §r开启 · " + mode.displayName + "  " + controlsText());
+        }
     }
 
     private void requestExit() {
@@ -204,6 +200,9 @@ public class OverviewCamera {
             return;
         }
         on = false;
+        if (!installed) {
+            uninstall();
+        }
         announce("§b[云台] §r关闭");
     }
 
@@ -212,7 +211,7 @@ public class OverviewCamera {
             return;
         }
         float delta = wrapDeg(next.azimuthOffset - mode.azimuthOffset);
-        targetYaw = camYaw + delta;
+        targetYaw = wrapDeg(targetYaw + delta);
         mode = next;
         targetPitch = modePitch(next);
         // 俯视时画面范围会比斜视小，顺手把视距抬一点点，观感更接近
@@ -252,15 +251,9 @@ public class OverviewCamera {
 
     public void onFrameStart(float partialTicks) {
         if (!on && progress <= 0.0F) {
-            if (installed) {
-                uninstall();
-            }
             return;
         }
-        if (mc.thePlayer == null || mc.theWorld == null
-                || (savedWorld != null && savedWorld != mc.theWorld)
-                || (savedPlayer != null && savedPlayer != mc.thePlayer)) {
-            hardReset();
+        if (!checkContext()) {
             return;
         }
 
@@ -274,7 +267,7 @@ public class OverviewCamera {
             dtMs = 250.0F;
         }
 
-        float step = dtMs / Math.max(1.0F, (float) SkyDeckConfig.transitionMs);
+        float step = SkyDeckConfig.transitionMs == 0 ? 1.0F : dtMs / SkyDeckConfig.transitionMs;
         progress = on ? Math.min(1.0F, progress + step) : Math.max(0.0F, progress - step);
 
         if (progress <= 0.0F && !on) {
@@ -286,9 +279,11 @@ public class OverviewCamera {
         // ---- 角度 / 视距缓动（换机位、滚轮都用同一套时间常数） ----
         float ease = (float) (1.0D - Math.exp(-dtMs / 110.0D));
         camYaw = wrapDeg(camYaw + wrapDeg(targetYaw - camYaw) * ease);
-        targetYaw = wrapDeg(targetYaw);
         camPitch += (targetPitch - camPitch) * ease;
         distance += (targetDistance - distance) * ease;
+        if (Math.abs(targetDistance - distance) < 1.0e-5D) {
+            distance = targetDistance;
+        }
 
         EntityClientPlayerMP player = mc.thePlayer;
 
@@ -296,63 +291,44 @@ public class OverviewCamera {
         double px = lerp(player.prevPosX, player.posX, partialTicks);
         double py = lerp(player.prevPosY, player.posY, partialTicks);
         double pz = lerp(player.prevPosZ, player.posZ, partialTicks);
-        double eyeY = py + 1.62D;
+        // 本地玩家 posY 已含 yOffset。与 EntityRenderer.orientCamera 使用同一原点。
+        double eyeY = eyeY(py, player.yOffset);
 
-        double focusX = px + panX;
+        float blend = smooth(progress);
+        double focusX = px + panX * blend;
         double focusY = eyeY;
-        double focusZ = pz + panZ;
+        double focusZ = pz + panZ * blend;
 
         // ---- 视线方向（1.7.10 约定：pitch 为正表示低头） ----
-        float yawRad = (float) Math.toRadians(camYaw);
-        float pitchRad = (float) Math.toRadians(camPitch);
-        double dirX = -Math.sin(yawRad) * Math.cos(pitchRad);
+        double yawRad = Math.toRadians(camYaw);
+        double pitchRad = Math.toRadians(camPitch);
+        double cosPitch = Math.cos(pitchRad);
+        double dirX = -Math.sin(yawRad) * cosPitch;
         double dirY = -Math.sin(pitchRad);
-        double dirZ = Math.cos(yawRad) * Math.cos(pitchRad);
+        double dirZ = Math.cos(yawRad) * cosPitch;
 
-        // ---- 视距，并在被方块挡住时自动收镜头 ----
-        double dist = distance;
-        if (SkyDeckConfig.clipCamera && mc.theWorld != null) {
-            Vec3 focusVec = Vec3.createVectorHelper(focusX, focusY, focusZ);
-            Vec3 backVec = Vec3.createVectorHelper(
-                    focusX - dirX * dist, focusY - dirY * dist, focusZ - dirZ * dist);
-            MovingObjectPosition hit = mc.theWorld.rayTraceBlocks(focusVec, backVec);
-            if (hit != null && hit.hitVec != null) {
-                double hitDist = hit.hitVec.distanceTo(focusVec) - 0.4D;
-                if (hitDist > SkyDeckConfig.minClipDistance && hitDist < dist) {
-                    dist = hitDist;
-                }
-            }
-        }
+        double dist = SkyDeckConfig.clipCamera
+                ? clip.resolve(focusX, focusY, focusZ, -dirX, -dirY, -dirZ,
+                        distance, SkyDeckConfig.minClipDistance)
+                : distance;
         effectiveDistance = (float) dist;
 
-        double camX = focusX - dirX * dist;
-        double camY = focusY - dirY * dist;
-        double camZ = focusZ - dirZ * dist;
-
-        // ---- 与原版第一人称做插值，得到最终镜头位姿 ----
-        float blend = smooth(progress);
-        double viewX = lerp(px, camX, blend);
-        double viewY = lerp(eyeY, camY, blend);
-        double viewZ = lerp(pz, camZ, blend);
+        // 过渡中也沿本帧实际焦点的射线收镜。
+        double viewX = focusX - dirX * dist * blend;
+        double viewY = focusY - dirY * dist * blend;
+        double viewZ = focusZ - dirZ * dist * blend;
         float viewPitch = (float) lerp(savedPlayerPitch, camPitch, blend);
 
         applyCamera(viewX, viewY, viewZ, camYaw, viewPitch);
 
         // ---- 锁定人物朝向，让移动方向跟着镜头走 ----
-        player.rotationYaw = camYaw;
-        player.prevRotationYaw = camYaw;
-        player.rotationYawHead = camYaw;
-        player.prevRotationYawHead = camYaw;
-        player.rotationPitch = savedPlayerPitch;
+        alignPlayer(player);
         if (mc.gameSettings.thirdPersonView != 0) {
             mc.gameSettings.thirdPersonView = 0;
         }
     }
 
     private void applyCamera(double x, double y, double z, float yaw, float pitch) {
-        if (camera == null) {
-            return;
-        }
         camera.setPosition(x, y, z);
         // 关掉插值：镜头位置已经是本帧算好的最终值，再插值会晚一帧
         camera.prevPosX = x;
@@ -379,34 +355,37 @@ public class OverviewCamera {
      * {@code thePlayer.setAngles}）。我们在这里把这份位移“收走”：
      * 按住左键 → 当作平移；否则 → 当作云台转向。最后把玩家朝向复原成锁定值。
      */
-    public void onFrameEnd(float partialTicks) {
-        if (!installed || mc.thePlayer == null) {
+    public void onFrameEnd() {
+        if (!installed || !checkContext()) {
             return;
         }
         EntityClientPlayerMP player = mc.thePlayer;
 
-        float dYaw = wrapDeg(player.rotationYaw - camYaw);
-        float dPitch = player.rotationPitch - savedPlayerPitch;
-
-        if (mc.currentScreen != null) {
-            dragHeld = false;
-        }
-        boolean hasFocus = mc.currentScreen == null && mc.inGameHasFocus;
-        if (hasFocus) {
-            if (dragHeld) {
-                // 只有本帧真有位移才平移，避免窗口失焦后用陈旧增量一直飘
-                if (mouseMoved) {
-                    panByPixels(mc.mouseHelper.deltaX, mc.mouseHelper.deltaY);
-                }
+        // MouseEvent 按客户端 tick 派发，mouseHelper 的增量却逐帧刷新。
+        // 和 EntityRenderer 使用相同的焦点条件，避免高帧率漏拖和失焦漂移。
+        if (mc.currentScreen == null && mc.inGameHasFocus && Display.isActive()) {
+            if (Mouse.isButtonDown(0) && !KeyBindings.isCameraButton(0)) {
+                panByPixels(mc.mouseHelper.deltaX, mc.mouseHelper.deltaY);
             } else {
+                float dYaw = wrapDeg(player.rotationYaw - camYaw);
+                float dPitch = player.rotationPitch - savedPlayerPitch;
+                // 原版 setAngles 在 ±90° 截断，不能让进场时的玩家俯角锁死镜头。
+                if (!mc.gameSettings.smoothCamera && Math.abs(player.rotationPitch) >= 90.0F) {
+                    float f = mc.gameSettings.mouseSensitivity * 0.6F + 0.2F;
+                    dPitch = mc.mouseHelper.deltaY * f * f * f * 1.2F
+                            * (mc.gameSettings.invertMouse ? 1.0F : -1.0F);
+                }
                 applyLook(dYaw, dPitch);
             }
         }
-        mouseMoved = false;
+        // setAngles 同时改了 prevRotation*，两组值都要恢复。
+        alignPlayer(player);
+    }
 
-        // 复原玩家朝向（否则下一帧 tick 里的移动方向会歪掉）
-        player.rotationYaw = camYaw;
-        player.rotationPitch = savedPlayerPitch;
+    private void alignPlayer(EntityClientPlayerMP player) {
+        player.rotationYaw = player.prevRotationYaw = camYaw;
+        player.rotationYawHead = player.prevRotationYawHead = camYaw;
+        player.rotationPitch = player.prevRotationPitch = savedPlayerPitch;
     }
 
     private void applyLook(float dYaw, float dPitch) {
@@ -432,7 +411,7 @@ public class OverviewCamera {
             return;
         }
         double fovRad = Math.toRadians(mc.gameSettings.fovSetting * 0.5F);
-        double worldPerPixel = 2.0D * distance * Math.tan(fovRad)
+        double worldPerPixel = 2.0D * effectiveDistance * Math.tan(fovRad)
                 / Math.max(1, mc.displayHeight);
         worldPerPixel *= SkyDeckConfig.panSensitivity;
 
@@ -441,24 +420,20 @@ public class OverviewCamera {
             dy = -dy;
         }
 
-        float yawRad = (float) Math.toRadians(camYaw);
-        // 屏幕右方向（水平面内）
-        double rightX = -Math.cos(yawRad);
-        double rightZ = -Math.sin(yawRad);
-        // 屏幕上方向在水平面内的投影
-        double forwardX = -Math.sin(yawRad);
-        double forwardZ = Math.cos(yawRad);
-
-        // “抓住画面拖动”：向右拖，画面跟着向右走，所以焦点往左移
-        panX -= rightX * dx * worldPerPixel;
-        panZ -= rightZ * dx * worldPerPixel;
-        // 向下拖，画面往下走，焦点往远处走
-        panX += forwardX * dy * worldPerPixel;
-        panZ += forwardZ * dy * worldPerPixel;
+        double yawRad = Math.toRadians(camYaw);
+        double cos = Math.cos(yawRad);
+        double sin = Math.sin(yawRad);
+        // LWJGL 向上拖时 dy 为正。焦点向拖动的反方向平移。
+        panX += (cos * dx + sin * dy) * worldPerPixel;
+        panZ += (sin * dx - cos * dy) * worldPerPixel;
 
         double maxPan = SkyDeckConfig.maxPan;
-        panX = SkyDeckConfig.clamp(panX, -maxPan, maxPan);
-        panZ = SkyDeckConfig.clamp(panZ, -maxPan, maxPan);
+        double radiusSquared = panX * panX + panZ * panZ;
+        if (radiusSquared > maxPan * maxPan) {
+            double scale = maxPan / Math.sqrt(radiusSquared);
+            panX *= scale;
+            panZ *= scale;
+        }
     }
 
     // ==================================================================
@@ -469,10 +444,7 @@ public class OverviewCamera {
         if (installed) {
             return;
         }
-        if (camera == null) {
-            camera = new CameraEntity(mc.theWorld);
-            camera.yOffset = 1.62F;
-        }
+        camera = new CameraEntity(mc.theWorld);
         savedRenderView = mc.renderViewEntity;
         savedThirdPersonView = mc.gameSettings.thirdPersonView;
         mc.gameSettings.thirdPersonView = 0;
@@ -481,30 +453,30 @@ public class OverviewCamera {
     }
 
     private void uninstall() {
-        EntityClientPlayerMP player = mc.thePlayer;
-        if (installed) {
-            if (mc.renderViewEntity == camera) {
-                EntityLivingBase back = (savedRenderView != null && savedRenderView != camera)
-                        ? savedRenderView : player;
-                mc.renderViewEntity = back;
+        boolean samePlayer = savedPlayer != null && mc.thePlayer == savedPlayer
+                && mc.theWorld != null && mc.theWorld == savedWorld;
+        if (installed && mc.renderViewEntity == camera) {
+            if (samePlayer) {
+                mc.renderViewEntity = savedRenderView != null ? savedRenderView : savedPlayer;
+                alignPlayer(savedPlayer);
+            } else {
+                // 不把旧世界的实体挂回新世界。
+                mc.renderViewEntity = mc.thePlayer != null && mc.thePlayer.worldObj == mc.theWorld
+                        ? mc.thePlayer : null;
             }
+        }
+        if (installed && (mc.renderViewEntity == savedRenderView
+                || mc.renderViewEntity == mc.thePlayer || mc.renderViewEntity == null)) {
             mc.gameSettings.thirdPersonView = savedThirdPersonView;
         }
-        if (player != null && camera != null) {
-            player.rotationYaw = camYaw;
-            player.prevRotationYaw = camYaw;
-            player.rotationYawHead = camYaw;
-            player.prevRotationYawHead = camYaw;
-            player.rotationPitch = savedPlayerPitch;
-            player.prevRotationPitch = savedPlayerPitch;
-        }
-        installed = false;
+        on = installed = false;
         camera = null;
         savedRenderView = null;
         savedWorld = null;
         savedPlayer = null;
-        progress = 0.0F;
+        progress = effectiveDistance = 0.0F;
         lastFrameNanos = 0L;
+        clip.invalidate();
     }
 
     // ==================================================================
@@ -516,19 +488,38 @@ public class OverviewCamera {
             return;
         }
         FontRenderer fr = mc.fontRenderer;
-        String line1 = "云台 · " + mode.displayName + "　距离 " + Math.round(effectiveDistance) + " 格";
-        String line2 = keyName(KeyBindings.toggle.getKeyCode()) + " 退出　"
-                + keyName(KeyBindings.cycleMode.getKeyCode()) + " 换机位　"
-                + keyName(KeyBindings.recenter.getKeyCode()) + " 复位　"
-                + "左键拖动平移　滚轮推拉";
+        int rounded = Math.round(effectiveDistance);
+        if (mode != hudMode || rounded != hudDistance) {
+            hudMode = mode;
+            hudDistance = rounded;
+            hudPosition = "云台 · " + mode.displayName + "  " + rounded + " 格";
+        }
+        fr.drawStringWithShadow(hudPosition, 8, 8, 0xFFFFFF);
+        fr.drawStringWithShadow(controlsText(), 8, 19, 0xFFFFFF);
+    }
 
-        int x = 8;
-        int y = 8;
-        fr.drawStringWithShadow(line1, x, y, 0xFFFFFF);
-        fr.drawStringWithShadow(line2, x, y + 11, 0xAAAAAA);
+    private String controlsText() {
+        int toggle = KeyBindings.toggle.getKeyCode();
+        int cycle = KeyBindings.cycleMode.getKeyCode();
+        int recenter = KeyBindings.recenter.getKeyCode();
+        String language = mc.gameSettings.language;
+        if (hudKeys == null || toggle != hudToggle || cycle != hudCycle
+                || recenter != hudRecenter || language != hudLanguage) {
+            hudToggle = toggle;
+            hudCycle = cycle;
+            hudRecenter = recenter;
+            hudLanguage = language;
+            hudKeys = keyName(toggle) + " 退出  " + keyName(cycle) + " 机位  "
+                    + keyName(recenter) + " 复位  "
+                    + (KeyBindings.isCameraButton(0) ? "" : "左键平移  ") + "滚轮缩放";
+        }
+        return hudKeys;
     }
 
     private static String keyName(int keyCode) {
+        if (keyCode == 0) {
+            return "未绑定";
+        }
         String name = net.minecraft.client.settings.GameSettings.getKeyDisplayString(keyCode);
         return name == null || name.length() == 0 ? "?" : name;
     }
@@ -536,6 +527,10 @@ public class OverviewCamera {
     // ==================================================================
     // 小工具
     // ==================================================================
+
+    static double eyeY(double posY, float yOffset) {
+        return posY - (yOffset - 1.62F);
+    }
 
     private static double lerp(double a, double b, float t) {
         return a + (b - a) * t;

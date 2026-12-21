@@ -13,9 +13,8 @@ import org.lwjgl.input.Keyboard;
  *   <li>C  复位：镜头回到人物，距离回到默认值</li>
  * </ul>
  *
- * <p>注意 1.7.10 的一个坑：{@code GameSettings} 在构造时就把 options.txt 读完了，
- * 那时模组还没注册键位，所以原版永远读不回模组的按键（改完键位重启必回默认）。
- * 本模组把键码存进 skydeck.cfg，启动时再写回这里。</p>
+ * <p>Forge 在初始化末尾会再次读取 options.txt。首个客户端 tick 以已保存的
+ * skydeck.cfg 为准，之后跟踪控制菜单里的改动。</p>
  */
 @SideOnly(Side.CLIENT)
 public class KeyBindings {
@@ -30,6 +29,12 @@ public class KeyBindings {
 
     /** 复位镜头，默认 C */
     public static final KeyBinding recenter = new KeyBinding("云台复位", Keyboard.KEY_C, CATEGORY);
+
+    public static boolean isCameraButton(int button) {
+        int code = button - 100;
+        return button >= 0 && (toggle.getKeyCode() == code || cycleMode.getKeyCode() == code
+                || recenter.getKeyCode() == code);
+    }
 
     /**
      * 把 cfg 里存的键位写回 KeyBinding。

@@ -3,6 +3,7 @@ package com.yunoseng.skydeck;
 import java.io.File;
 
 import net.minecraftforge.common.config.Configuration;
+import net.minecraftforge.common.config.Property;
 
 /**
  * 配置文件：<code>config/skydeck.cfg</code>。
@@ -15,7 +16,6 @@ public class SkyDeckConfig {
     public static final String CAT_CONTROL = "control";
 
     public static Configuration config;
-    private static File configFile;
 
     // ==================== 通用 ====================
 
@@ -52,7 +52,7 @@ public class SkyDeckConfig {
 
     /** 镜头被方块挡住时自动往前收，避免镜头埋进山体里 */
     public static boolean clipCamera = true;
-    /** 自动收镜头时至少保留的距离（格），太小会让室内视角贴脸 */
+    /** 收镜时尽量保留的距离（格），不能穿过障碍物 */
     public static double minClipDistance = 2.5D;
 
     // ==================== 操作 ====================
@@ -65,8 +65,7 @@ public class SkyDeckConfig {
     public static double maxPan = 128.0D;
 
     // ---- 键位 ----
-    // 1.7.10 的 GameSettings 在构造时就把 options.txt 读完了，而那时模组还没注册键位，
-    // 所以原版永远读不回模组的按键。这里自己把键码存一份在 cfg 里。
+    // LWJGL 键码为正，未绑定为 0，鼠标按键使用 button - 100。
     /** 开关云台视角的按键码（LWJGL 键码，35 = H） */
     public static int toggleKey = 35;
     /** 切换机位的按键码（47 = V） */
@@ -75,23 +74,13 @@ public class SkyDeckConfig {
     public static int recenterKey = 46;
 
     public static void init(File file) {
-        configFile = file;
         if (config == null) {
+            // Forge 的 Configuration(File) 构造函数已经加载配置。
             config = new Configuration(file);
-            load();
-        }
-    }
-
-
-
-    public static void load() {
-        if (config == null) {
-            return;
-        }
-        config.load();
-        readValues();
-        if (config.hasChanged()) {
-            config.save();
+            readValues();
+            if (config.hasChanged()) {
+                config.save();
+            }
         }
     }
 
@@ -123,6 +112,17 @@ public class SkyDeckConfig {
         }
     }
 
+    private static double number(String category, String key, double fallback,
+                                 String comment, double min, double max) {
+        Property property = config.get(category, key, fallback, comment, min, max);
+        double raw = property.getDouble(fallback);
+        double value = Double.isFinite(raw) ? clamp(raw, min, max) : fallback;
+        if (value != raw) {
+            property.set(value);
+        }
+        return value;
+    }
+
     private static void readValues() {
         showHud = config.getBoolean("showHud", CAT_GENERAL, true,
                 "在屏幕左上角显示当前机位与视距提示。");
@@ -133,42 +133,42 @@ public class SkyDeckConfig {
         announceInChat = config.getBoolean("announceInChat", CAT_GENERAL, true,
                 "开关云台时在聊天栏提示一句。");
 
-        defaultDistance = config.get(CAT_CAMERA, "defaultDistance", 24.0D,
-                "默认视距（格）。俯视时就是镜头离地高度。", 1.0D, 512.0D).getDouble(24.0D);
-        minDistance = config.get(CAT_CAMERA, "minDistance", 6.0D,
-                "滚轮能推到的最近距离（格）。", 1.0D, 512.0D).getDouble(6.0D);
-        maxDistance = config.get(CAT_CAMERA, "maxDistance", 96.0D,
-                "滚轮能拉到的最远距离（格）。", 1.0D, 512.0D).getDouble(96.0D);
-        wheelStep = config.get(CAT_CAMERA, "wheelStep", 1.15D,
-                "滚轮每格的推拉倍率，1.15 表示每格改变 15%。", 1.01D, 3.0D).getDouble(1.15D);
+        defaultDistance = number(CAT_CAMERA, "defaultDistance", 24.0D,
+                "默认视距（格）。俯视时就是镜头离地高度。", 1.0D, 512.0D);
+        minDistance = number(CAT_CAMERA, "minDistance", 6.0D,
+                "滚轮能推到的最近距离（格）。", 1.0D, 512.0D);
+        maxDistance = number(CAT_CAMERA, "maxDistance", 96.0D,
+                "滚轮能拉到的最远距离（格）。", 1.0D, 512.0D);
+        wheelStep = number(CAT_CAMERA, "wheelStep", 1.15D,
+                "滚轮每格的推拉倍率，1.15 表示每格改变 15%。", 1.01D, 3.0D);
 
-        obliquePitch = (float) config.get(CAT_CAMERA, "obliquePitch", 45.0D,
-                "斜视机位的俯角（度）。", 1.0D, 89.9D).getDouble(45.0D);
-        reversePitch = (float) config.get(CAT_CAMERA, "reversePitch", 45.0D,
-                "反向斜视机位的俯角（度）。", 1.0D, 89.9D).getDouble(45.0D);
-        topPitch = (float) config.get(CAT_CAMERA, "topPitch", 89.5D,
-                "俯视机位的俯角（度），建议不超过 89.9。", 45.0D, 89.9D).getDouble(89.5D);
-        minPitch = (float) config.get(CAT_CAMERA, "minPitch", 3.0D,
-                "鼠标能抬到的最小俯角（度）。", 0.0D, 89.0D).getDouble(3.0D);
-        maxPitch = (float) config.get(CAT_CAMERA, "maxPitch", 89.5D,
-                "鼠标能压到的最大俯角（度）。", 1.0D, 89.9D).getDouble(89.5D);
+        obliquePitch = (float) number(CAT_CAMERA, "obliquePitch", 45.0D,
+                "斜视机位的俯角（度）。", 1.0D, 89.9D);
+        reversePitch = (float) number(CAT_CAMERA, "reversePitch", 45.0D,
+                "反向斜视机位的俯角（度）。", 1.0D, 89.9D);
+        topPitch = (float) number(CAT_CAMERA, "topPitch", 89.5D,
+                "俯视机位的俯角（度），建议不超过 89.9。", 45.0D, 89.9D);
+        minPitch = (float) number(CAT_CAMERA, "minPitch", 3.0D,
+                "鼠标能抬到的最小俯角（度）。", 0.0D, 89.0D);
+        maxPitch = (float) number(CAT_CAMERA, "maxPitch", 89.5D,
+                "鼠标能压到的最大俯角（度）。", 1.0D, 89.9D);
 
         clipCamera = config.getBoolean("clipCamera", CAT_CAMERA, true,
                 "镜头被方块挡住时自动往前收，避免镜头钻进山体或建筑里。");
-        minClipDistance = config.get(CAT_CAMERA, "minClipDistance", 2.5D,
-                "自动收镜头时至少保留的距离（格）。", 0.5D, 32.0D).getDouble(2.5D);
+        minClipDistance = number(CAT_CAMERA, "minClipDistance", 2.5D,
+                "自动收镜头时希望保留的距离（格），近处有障碍时优先避让。", 0.5D, 32.0D);
 
-        panSensitivity = config.get(CAT_CONTROL, "panSensitivity", 1.0D,
-                "左键拖动平移的灵敏度倍数。", 0.05D, 10.0D).getDouble(1.0D);
+        panSensitivity = number(CAT_CONTROL, "panSensitivity", 1.0D,
+                "左键拖动平移的灵敏度倍数。", 0.05D, 10.0D);
         invertPan = config.getBoolean("invertPan", CAT_CONTROL, false,
                 "反向拖动：开启后拖动方向与画面移动方向相反。");
-        maxPan = config.get(CAT_CONTROL, "maxPan", 128.0D,
-                "镜头最多可以从人物身边平移多远（格）。", 4.0D, 1024.0D).getDouble(128.0D);
-        toggleKey = config.getInt("toggleKey", CAT_CONTROL, 35, 0, 255,
+        maxPan = number(CAT_CONTROL, "maxPan", 128.0D,
+                "镜头最多可以从人物身边平移多远（格）。", 4.0D, 1024.0D);
+        toggleKey = config.getInt("toggleKey", CAT_CONTROL, 35, -100, 255,
                 "开关云台视角的按键码（LWJGL 键码，35 = H）。游戏内改键后会自动写回这里。");
-        cycleKey = config.getInt("cycleKey", CAT_CONTROL, 47, 0, 255,
+        cycleKey = config.getInt("cycleKey", CAT_CONTROL, 47, -100, 255,
                 "切换机位的按键码（47 = V）。");
-        recenterKey = config.getInt("recenterKey", CAT_CONTROL, 46, 0, 255,
+        recenterKey = config.getInt("recenterKey", CAT_CONTROL, 46, -100, 255,
                 "复位镜头的按键码（46 = C）。");
 
         // ---- 一致性校正 ----
@@ -182,12 +182,7 @@ public class SkyDeckConfig {
         maxPitch = clamp(maxPitch, minPitch + 1.0F, 89.9F);
         obliquePitch = clamp(obliquePitch, minPitch, maxPitch);
         reversePitch = clamp(reversePitch, minPitch, maxPitch);
-        topPitch = clamp(topPitch, minPitch, 89.9F);
-        transitionMs = Math.max(0, Math.min(5000, transitionMs));
-
-        if (config.hasChanged()) {
-            config.save();
-        }
+        topPitch = clamp(topPitch, minPitch, maxPitch);
     }
 
     public static double clamp(double value, double min, double max) {

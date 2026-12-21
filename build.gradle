@@ -1,6 +1,5 @@
 // 云台 SkyDeck —— Minecraft 1.7.10 Forge 俯瞰视角模组
-// 构建配置沿用本工作区已验证的 groupphoto 工程：
-// anatawa12's ForgeGradle 1.2 fork + Gradle 5.6.4 + JDK 8
+// ForgeGradle 1.2 + Gradle 5.6.4 + JDK 8
 
 buildscript {
     repositories {
@@ -9,18 +8,9 @@ buildscript {
             name = "forge"
             url = "https://maven.minecraftforge.net/"
         }
-        maven {
-            name = "sonatype"
-            url = "https://oss.sonatype.org/content/repositories/snapshots/"
-        }
-        maven {
-            url = "https://jcenter.bintray.com/"
-        }
     }
     dependencies {
-        classpath('com.anatawa12.forge:ForgeGradle:1.2-1.0.+') {
-            changing = true
-        }
+        classpath 'com.anatawa12.forge:ForgeGradle:1.2-1.0.12'
     }
 }
 
@@ -28,10 +18,13 @@ apply plugin: 'forge'
 
 repositories {
     mavenCentral()
-    jcenter()
 }
 
-version = "1.1.0"
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
+
+version = modVersion
 group = "com.yunoseng.skydeck"
 archivesBaseName = "skydeck-1.7.10"
 
@@ -41,31 +34,60 @@ targetCompatibility = 1.8
 minecraft {
     version = "1.7.10-10.13.4.1614-1.7.10"
     runDir = "eclipse"
+    replace '@VERSION@', project.version
+    replaceIn 'SkyDeckMod.java'
 }
 
 processResources {
     // 保证 expand 读写都使用 UTF-8，避免中文描述乱码
     filteringCharset = 'UTF-8'
 
-    // this will ensure this task is redone when versions change
     inputs.property "version", project.version
-    inputs.property "mcversion", project.minecraft.version
-
-    // replace stuff in mcmod.info
-    from(sourceSets.main.resources.srcDirs) {
-        include 'mcmod.info'
-        expand 'version': project.version, 'mcversion': project.minecraft.version
+    filesMatching('mcmod.info') {
+        expand version: project.version
     }
+}
 
-    // copy everything else, that's not mcmod.info
-    from(sourceSets.main.resources.srcDirs) {
-        exclude 'mcmod.info'
-    }
+jar {
+    from 'LICENSE'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+wrapper {
+    gradleVersion = '5.6.4'
+    distributionSha256Sum = '1f3067073041bc44554d0efe5d402a33bc3d3c93cc39ab684f308586d732a80d'
 }
 
 tasks.withType(JavaCompile) {
     options.encoding = "UTF-8"
 }
 
-// 确保 build 产出的是重混淆(SRG)jar，能直接放进真实 Forge 客户端运行
-build.dependsOn reobf
+test {
+    // Forge initializes its logger while testing. Keep all logs in build/.
+    workingDir = file("$buildDir/test-work")
+    doFirst { workingDir.mkdirs() }
+}
+
+// 同时检查成品中的版本与 SRG 方法，避免误发布开发环境的 jar。
+task verifyReleaseJar(dependsOn: reobf) {
+    doLast {
+        new java.util.zip.ZipFile(jar.archivePath).withCloseable { zip ->
+            def readEntry = { name, charset ->
+                def entry = zip.getEntry(name)
+                if (!entry) throw new GradleException("Missing ${name}")
+                zip.getInputStream(entry).getText(charset)
+            }
+            def meta = new groovy.json.JsonSlurper().parseText(readEntry('mcmod.info', 'UTF-8'))
+            def base = 'com/yunoseng/skydeck/'
+            def mod = readEntry(base + 'SkyDeckMod.class', 'ISO-8859-1')
+            def camera = readEntry(base + 'client/CameraEntity.class', 'ISO-8859-1')
+            assert meta.size() == 1 && meta[0].modid == 'skydeck'
+            assert meta[0].version == project.version && meta[0].mcversion == '1.7.10'
+            assert mod.contains(project.version) && !mod.contains('@VERSION@')
+            assert camera.contains('func_70047_e') && !camera.contains('getEyeHeight')
+            assert zip.getEntry('LICENSE')
+        }
+    }
+}
+build.dependsOn verifyReleaseJar

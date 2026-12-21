@@ -1,139 +1,78 @@
 # 云台 · SkyDeck
 
-> 把小镇放到掌心的俯瞰视角。Minecraft **1.7.10 Forge** 纯客户端模组。
-> 中文名：云台　英文名：SkyDeck　modid：`skydeck`　作者：**YunoSeng**
+**Minecraft 1.7.10 · Forge · 纯客户端**　[下载最新版](https://github.com/YunoSeng/skydeck/releases/latest) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/YunoSeng/skydeck/issues)
 
-按 **H**，镜头从你的肩膀上升起，落到头顶的“云台”上：你能同时看到自己的房子、院子和远处那条路；
-左键拖动把画面推过去，滚轮拉远拉近；再按 **H**，镜头平滑地落回第一人称。
+按 **H** 把镜头拉到上空，边走边查看街道、屋顶和农田的布局。按住左键拖动取景，滚轮调整远近，再按 **H** 回到原来的视角。
 
----
+![云台斜视机位下的村庄、麦田与木桥，镜头距离为 24 格](docs/overview.png)
 
-## 它做什么
+## 安装和升级
 
-| 功能 | 说明 |
+1. 使用 Minecraft **1.7.10** 和 Forge **10.13.4.1614**。只需在客户端安装。
+2. 从 [Releases](https://github.com/YunoSeng/skydeck/releases) 的 Assets 下载 `skydeck-1.7.10-<版本>.jar`，放进游戏实例的 `mods` 目录。
+3. 升级时移走旧版 JAR，只保留一个版本。1.1.0 的 `config/skydeck.cfg` 可直接沿用。1.0.x 使用旧模组 ID，升级后需重新设置按键。
+
+## 操作
+
+| 默认操作 | 效果 |
 | --- | --- |
-| 一键进出 | 默认 **H** 开关云台视角，进出都有缓动过渡，不会瞬间跳镜 |
-| 三种机位 | **斜视**（从背后上方看）/ **俯视**（近乎垂直往下看）/ **反向斜视**（绕到对面看回来），默认 **V** 轮换 |
-| 拖动平移 | 按住左键拖动，焦点贴着地面平移，镜头不会歪 |
-| 滚轮推拉 | 视距 6~96 格，乘性步进，远近手感一致 |
-| 移动跟随镜头 | 人物朝向锁定到镜头方向，W/A/S/D 永远对应屏幕的上/左/下/右 |
-| 自动收镜 | 镜头被山体、屋檐挡住时自动往前收，不会钻进方块里看黑屏 |
-| 复位 | 默认 **C**：焦点回到人物、视距回到默认值、机位角度复位 |
-| 不碰世界 | 不写方块、不生成实体、不发网络包；退出后世界与原版完全一致 |
+| **H** | 开启云台或回到原视角 |
+| **V** | 在斜视、俯视、反向斜视之间轮换 |
+| **C** | 将焦点移回玩家，恢复当前机位角度和默认距离 |
+| 移动鼠标 | 转向，调整俯角 |
+| 按住左键拖动 | 在水平面上平移焦点 |
+| 滚轮 | 拉近或拉远镜头，默认范围为 6 至 96 格 |
+| **W A S D** | 按画面方向移动玩家，人物朝向随镜头变化 |
 
-## 按键（都能在「选项 → 控制 → 云台」里改）
+在「选项 → 控制 → 云台」里改键。快捷键支持鼠标侧键，建议留出左键用于拖动。如果按键冲突，请为云台选用独立的按键。
 
-| 默认键 | 作用 |
-| --- | --- |
-| `H` | 开关云台视角 |
-| `V` | 切换机位：斜视 → 俯视 → 反向斜视 |
-| `C` | 复位镜头 |
+云台开启和过渡期间会暂停攻击、使用物品和选取方块，并隐藏准星。玩家仍会正常移动、受伤和下落。联机时请遵守所在服务器的视角规则。
 
-鼠标：**左键拖动**平移，**滚轮**推拉远近，不按键时移动鼠标就是转镜头。
+## 设置
 
-> **键位会存盘**：1.7.10 原版只保存它自己的按键（`GameSettings` 在构造时就把
-> `options.txt` 读完了，那时模组还没注册键位），所以模组键位改完必回默认。
-> 本模组把三个键码存进 `skydeck.cfg` 的 `control.toggleKey / cycleKey / recenterKey`，
-> 启动时写回，游戏内改键也会立刻同步。
+在「Mods → 云台 → Config」中调整，或关闭游戏后编辑 `config/skydeck.cfg`。启动时以这个文件保存的键位为准。
 
-## 配置文件 `config/skydeck.cfg`
+<details>
+<summary>配置项与默认值</summary>
 
-游戏内也可以从「Mods → 云台 → Config」直接改。
+| 分组 | 配置项 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| general | `showHud` | `true` | 左上角的机位、距离和操作提示 |
+| general | `hideHand` | `true` | 隐藏第一人称手臂 |
+| general | `transitionMs` | `550` | 进出过渡时间，以毫秒计。0 表示立即切换 |
+| general | `announceInChat` | `true` | 显示切换消息 |
+| camera | `defaultDistance` / `minDistance` / `maxDistance` | 24 / 6 / 96 | 默认、最近和最远距离，单位为格 |
+| camera | `wheelStep` | 1.15 | 每格滚轮的缩放倍率 |
+| camera | `obliquePitch` / `topPitch` / `reversePitch` | 45 / 89.5 / 45 | 各机位俯角，单位为度 |
+| camera | `minPitch` / `maxPitch` | 3 / 89.5 | 鼠标可调的俯角范围 |
+| camera | `clipCamera` | `true` | 遇到方块遮挡时收近镜头 |
+| camera | `minClipDistance` | 2.5 | 收镜时尽量保留的距离。近处有障碍时优先避让 |
+| control | `panSensitivity` / `invertPan` / `maxPan` | 1 / `false` / 128 | 拖动灵敏度、反向拖动、最大平移半径 |
+| control | `toggleKey` / `cycleKey` / `recenterKey` | 35 / 47 / 46 | 开关、切换、复位。0 表示未绑定，鼠标键码从 −100 开始 |
 
-```
-general
-  showHud           左上角显示机位/视距提示         默认 true
-  hideHand          俯瞰时隐藏第一人称手臂         默认 true
-  transitionMs      进出过渡时长（毫秒）           默认 550
-  announceInChat    开关时在聊天栏提示             默认 true
+</details>
 
-camera
-  defaultDistance   默认视距（格）                 默认 24
-  minDistance       最近视距                       默认 6
-  maxDistance       最远视距                       默认 96
-  wheelStep         滚轮每格倍率                   默认 1.15
-  obliquePitch      斜视俯角（度）                 默认 45
-  reversePitch      反向斜视俯角                   默认 45
-  topPitch          俯视俯角                       默认 89.5
-  minPitch/maxPitch 鼠标可调的俯角范围             默认 3 / 89.5
-  clipCamera        被方块挡住时自动收镜           默认 true
-  minClipDistance   收镜时保留的最小距离           默认 2.5
+## 兼容性
 
-control
-  panSensitivity    拖动灵敏度倍数                 默认 1.0
-  invertPan         反向拖动                       默认 false
-  maxPan            最大平移距离（格）             默认 128
-  toggleKey         开关云台视角的键码             默认 35  (H)
-  cycleKey          切换机位的键码                 默认 47  (V)
-  recenterKey       复位的键码                     默认 46  (C)
-```
+- 已在 Forge 1614 单人世界中分别测试基础环境和启用 Neodymium 0.2.5 的环境。上图取自后者。Neodymium 是可选模组。
+- 其他自由视角或回放模组接管镜头时，云台会停止跟随。建议避免同时开启多个视角模组。
+- 收镜沿焦点到镜头的中心射线检测方块。平移焦点到墙内或使用特殊方块模型时仍可能出现遮挡，可按 **C** 复位。
+- 反馈问题时请附上 Forge 与模组版本、复现步骤、渲染模组列表，以及去除私人信息后的截图或相关日志。
 
-## 构建
+## 从源码构建
 
-### 方式一：Gradle（标准，需联网拉 ForgeGradle）
-
-```bat
-gradlew build
-```
-
-产物：`build/libs/skydeck-1.7.10-1.1.0.jar`
-
-### 方式二：离线脚本（本机没有网络时用）
-
-ForgeGradle 缓存已经在本机落盘，脚本直接用它编译 + 重混淆。两种写法等价：
-
-```bat
-tools\build-offline.bat
-```
+使用 **JDK 8**，将 `JAVA_HOME` 指向 JDK。项目固定使用 Gradle 5.6.4 和 ForgeGradle 1.2-1.0.12，首次构建需要联网下载依赖。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\build-offline.ps1
+.\gradlew.bat --no-daemon build
 ```
 
-它会做三件事：`javac` 编译（对着 ForgeGradle 缓存的 `forgeSrc`）→ 用
-`SpecialSource` 按 `mcp-srg.srg` 把 MCP 名重混淆成 SRG 名 → 打包出
-`build/libs/skydeck-1.7.10-1.1.0.jar`。
+Linux 或 macOS 使用 `./gradlew --no-daemon build`。构建会运行测试和重混淆，并检查成品的版本、许可证和相机方法映射。生成的 JAR 位于 `build/libs/`，版本号由 `gradle.properties` 中的 `modVersion` 统一管理。
 
-> 说明：`tools/stubs` 里是 LWJGL2 的**编译期占位类**（本机没装 LWJGL），
-> 只声明了用到的常量与方法签名，不参与打包。
+已有完整缓存时，可在构建命令中加入 `--offline`。Windows 上也可用 `tools\build-offline.bat` 直接打包。此备用脚本依赖已有的 Forge 1614 `forgeSrc`、`mcp-srg.srg`、LWJGL 2.9.1 和 SpecialSource 1.8.3 shaded，跳过 Gradle 测试。非默认路径可传给 `tools\build-offline.ps1` 的 `-JdkHome`、`-GradleCache` 和 `-LwjglJar`。
 
-## 安装
+## 作者与许可
 
-把 jar 丢进 `mods/` 即可。需要 Forge 1.7.10（10.13.4.1614 或同系列）。
-纯客户端模组，装在服务端不会做任何事。
+YunoSeng 编写并维护。俯瞰操作的灵感来自 [Town Overview](https://www.mcmod.cn/class/31667.html)。SkyDeck 是独立实现的 Forge 1.7.10 模组。
 
-## 实现要点
-
-- 镜头通过一个不加入世界的 `CameraEntity`（继承 `EntityLivingBase`，因为
-  `EntityRenderer.orientCamera` 会强转）挂到 `Minecraft.renderViewEntity` 上，
-  位置在 `RenderTickEvent.START` 逐帧算好，`yOffset` 固定 1.62。
-- 鼠标增量在 `RenderTickEvent.END` 统一“收走”：按住左键 → 平移焦点；
-  否则 → 转镜头。随后把玩家朝向复原，避免 tick 里的移动方向被污染。
-- 相机位置 = 焦点（人物眼高 + 平移量）沿视线反方向拉 `distance` 格，
-  中途用 `world.rayTraceBlocks` 探一下有没有方块挡路。
-- 进/出用 `progress` 0→1 缓动，位置与俯角同时插值，所以是“升起/落下”而不是“切镜”。
-- 键位：1.7.10 的 `GameSettings` 在构造时就读完 `options.txt`（那时模组还没注册键位），
-  原版 `saveOptions/loadOptions` 只遍历它自己那 30 多个 `keyBindings`。所以本模组自己把
-  三个键码存进 cfg，启动时 `setKeyCode` + `KeyBinding.resetKeyBindingArrayAndHash()`
-  写回（少了后一句，改完键按下去是没反应的——内部查的是 keyCode→KeyBinding 的静态表）。
-- **Neodymium 兼容**（1.1.0）：Neodymium 的 `NeoRenderer.preRenderSortedRenderers()`
-  用 `renderViewEntity.posY + renderViewEntity.getEyeHeight()` 算镜头原点，而
-  `EntityLivingBase.getEyeHeight()` 默认是 `height * 0.85`——我们这具 1.8 高的相机实体会返回
-  **1.53**，于是区块网格整体比实体高 1.53 格（地形“错一格多”）。原版玩家没事，是因为
-  `EntityPlayer` 把 `getEyeHeight()` 覆写成了 0.12。本模组现在也返回 0.12，和原版玩家一致；
-  原版 `orientCamera` 走的是 `yOffset`（1.62），完全不受影响。
-
-## 更新日志
-
-- **1.1.0** modid 改为 skydeck（配置随之变成 config/skydeck.cfg）；
-  修掉装 **Neodymium** 后地形整体错位的问题（CameraEntity.getEyeHeight() 返回 1.53 → 0.12，详见「实现要点」）。
-- **1.0.1** 修掉“游戏内改键重启后回默认”：键位改存 `skydeck.cfg`；
-  英文名定为 **SkyDeck**。
-- **1.0.0** 首个版本：三种机位、拖动平移、滚轮推拉、平滑进出、朝向跟随镜头。
-
-## 已知取舍
-
-- **反向斜视**会把镜头绕到人物对面，人物也会跟着转身。这样三种机位的手感才一致——
-  移动方向永远以镜头为准，否则按 W 会变成“倒着走”。
-- 与其它接管 `renderViewEntity` 的视角模组（自由相机、回放、部分小地图的 3D 模式）
-  可能互相覆盖，建议二选一。
+SkyDeck 源码采用 [MIT 许可](LICENSE)。Gradle Wrapper 和游戏截图中的第三方内容保留各自的许可及权利。

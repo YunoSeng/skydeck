@@ -47,10 +47,8 @@ public class CameraEntity extends EntityLivingBase {
      * <pre>eyePosY = rve.posY + rve.getEyeHeight();</pre>
      *
      * <p>{@code EntityLivingBase.getEyeHeight()} 默认是 {@code height * 0.85F}，
-     * 我们这具 1.8 高的相机实体会返回 1.53，于是 Neodymium 认为镜头比实际高了
-     * 1.53 格，地形、区块网格整体错位（方块和实体之间“差一格多”）。玩家实体
-     * 之所以没事，是因为 {@code EntityPlayer} 把 getEyeHeight() 覆写成了 0.12。
-     * 这里跟着返回 0.12，就和原版玩家完全对齐。</p>
+     * 1.8 格高的实体会返回 1.53。检查过的 Neodymium 在渲染时补偿了 0.12 格，
+     * 因此相机沿用原版玩家的 0.12，避免区块和实体之间约 1.41 格的垂直偏差。</p>
      */
     @Override
     public float getEyeHeight() {
