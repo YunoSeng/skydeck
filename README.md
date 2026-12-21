@@ -1,10 +1,8 @@
 # 云台 · SkyDeck
 
-Minecraft Forge 1.7.10 的客户端俯瞰模组。按 H 从上方查看自己的房子和周围的道路，按住左键拖动画面，滚动滚轮调整远近。再按 H 回到原来的视角。
+Minecraft Forge 1.7.10 的纯客户端俯瞰模组。按 H 从上方查看自己的房子和周围的道路，按住左键拖动画面，滚动滚轮调整远近。再按 H 回到原来的视角。
 
 [下载最新版本](https://github.com/YunoSeng/skydeck/releases/latest) · [反馈问题](https://github.com/YunoSeng/skydeck/issues)
-
-把下载的 `.jar` 文件放进客户端的 `mods` 目录，服务端无需安装。升级时移走旧版，1.1.0 的按键和设置可以保留。
 
 | 默认操作 | 效果 |
 | --- | --- |
