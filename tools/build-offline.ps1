@@ -67,7 +67,12 @@ try {
     if ($LASTEXITCODE) { throw 'javac failed' }
 
     $metadata = [IO.File]::ReadAllText((Join-Path $project 'src\main\resources\mcmod.info'))
-    [IO.File]::WriteAllText((Join-Path $classes 'mcmod.info'), $metadata.Replace('${version}', $Version), $utf8)
+    # Match Gradle's EscapeUnicode filter for Forge's default-charset JSON reader.
+    $metadata = [regex]::Replace($metadata.Replace('${version}', $Version), '[^\x00-\x7F]', {
+        param($character)
+        '\u{0:x4}' -f [int][char]$character.Value
+    })
+    [IO.File]::WriteAllText((Join-Path $classes 'mcmod.info'), $metadata, $utf8)
     Copy-Item -LiteralPath (Join-Path $project 'LICENSE') -Destination $classes
     $mcp = Join-Path $out 'mcp.jar'
     $srgJar = Join-Path $out "skydeck-1.7.10-$Version.jar"

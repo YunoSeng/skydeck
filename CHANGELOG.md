@@ -1,5 +1,9 @@
 # 更新记录
 
+## [1.1.2](https://github.com/YunoSeng/skydeck/releases/tag/v1.1.2)
+
+- 打开「Mod Options」或「Mods」时，云台的中文名称、作者信息和介绍不再显示为乱码。
+
 ## [1.1.1](https://github.com/YunoSeng/skydeck/releases/tag/v1.1.1)
 
 **镜头和机位**

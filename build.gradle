@@ -39,12 +39,15 @@ minecraft {
 }
 
 processResources {
-    // 保证 expand 读写都使用 UTF-8，避免中文描述乱码
     filteringCharset = 'UTF-8'
 
+    // Forge 1.7.10 按 JVM 默认编码读取 mcmod.info，JSON 转义可兼容 GBK 和 UTF-8。
+    def metadataFilter = org.apache.tools.ant.filters.EscapeUnicode
+    inputs.property 'metadataFilter', metadataFilter.name
     inputs.property "version", project.version
     filesMatching('mcmod.info') {
         expand version: project.version
+        filter(metadataFilter)
     }
 }
 
@@ -78,7 +81,13 @@ task verifyReleaseJar(dependsOn: reobf) {
                 if (!entry) throw new GradleException("Missing ${name}")
                 zip.getInputStream(entry).getText(charset)
             }
-            def meta = new groovy.json.JsonSlurper().parseText(readEntry('mcmod.info', 'UTF-8'))
+            def raw = readEntry('mcmod.info', 'UTF-8')
+            def json = new groovy.json.JsonSlurper()
+            def meta = json.parseText(raw)
+            def expected = json.parse(file('src/main/resources/mcmod.info'), 'UTF-8')
+            expected[0].version = project.version.toString()
+            assert java.nio.charset.StandardCharsets.US_ASCII.newEncoder().canEncode(raw)
+            assert meta == expected : 'mcmod.info changed during packaging'
             def base = 'com/yunoseng/skydeck/'
             def mod = readEntry(base + 'SkyDeckMod.class', 'ISO-8859-1')
             def camera = readEntry(base + 'client/CameraEntity.class', 'ISO-8859-1')
