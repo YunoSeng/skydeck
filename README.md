@@ -4,8 +4,6 @@ Minecraft Forge 1.7.10 的客户端俯瞰模组。按 H 从上方查看自己的
 
 [下载最新版本](https://github.com/YunoSeng/skydeck/releases/latest) · [反馈问题](https://github.com/YunoSeng/skydeck/issues)
 
-把下载的 `.jar` 文件放进客户端的 `mods` 目录，服务端无需安装。升级时移走旧版，1.1.0 的按键和设置可以保留。
-
 | 默认操作 | 效果 |
 | --- | --- |
 | H | 开启或退出云台。 |
